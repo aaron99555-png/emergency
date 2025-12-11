@@ -1,0 +1,957 @@
+﻿<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    
+    <!-- App 專用設定 -->
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="theme-color" content="#0f172a">
+    <meta name="application-name" content="疏散點名">
+    <meta name="apple-mobile-web-app-title" content="疏散點名">
+    
+    <title>龍科廠緊急疏散點名系統 V4.3</title>
+    <style>
+        /* --- 基礎設定 --- */
+        :root {
+            /* 配色系統 */
+            --primary: #3b82f6;       /* 藍色 - 主操作 */
+            --success: #22c55e;       /* 綠色 - 已到 */
+            --danger: #ef4444;        /* 紅色 - 未到/警告 */
+            --warning: #f97316;       /* 橘色 - 訪客 */
+            --purple: #a855f7;        /* 紫色 - 未入廠 */
+            
+            --bg-body: #f8fafc;
+            --bg-card: #ffffff;
+            --text-main: #1e293b;
+            --text-sub: #64748b;
+            --border: #e2e8f0;
+            
+            --shadow-sm: 0 1px 3px rgba(0,0,0,0.05);
+            --shadow-md: 0 4px 6px -1px rgba(0,0,0,0.1), 0 2px 4px -1px rgba(0,0,0,0.06);
+        }
+        * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, "Microsoft JhengHei", sans-serif; -webkit-tap-highlight-color: transparent; }
+        body { background-color: var(--bg-body); color: var(--text-main); height: 100vh; display: flex; flex-direction: column; overflow: hidden; }
+        
+        /* --- 頂部導航列 --- */
+        header { 
+            background: #1e293b; 
+            color: white; padding: 0.75rem 1rem; flex-shrink: 0; 
+            box-shadow: var(--shadow-md); 
+            z-index: 50;
+        }
+        .header-content { max-width: 1600px; margin: 0 auto; display: flex; justify-content: space-between; align-items: center; gap: 1rem; }
+        .title-group { display: flex; align-items: center; gap: 0.75rem; }
+        .title-icon { width: 28px; height: 28px; color: #ef4444; animation: pulse 2s infinite; }
+        .app-title { font-size: 1.25rem; font-weight: 700; letter-spacing: 0.05em; }
+        .app-subtitle { font-size: 0.8rem; opacity: 0.7; display: none; }
+        @media(min-width: 640px) { .app-subtitle { display: inline-block; } }
+        .controls { display: flex; gap: 0.75rem; align-items: center; }
+        #clock { font-family: 'Courier New', monospace; font-weight: 700; font-size: 1.1rem; color: #e2e8f0; display: none; }
+        @media(min-width: 640px) { #clock { display: block; } }
+
+        /* --- 按鈕樣式 --- */
+        .btn { 
+            display: inline-flex; align-items: center; gap: 0.5rem; padding: 0.5rem 1rem; 
+            border-radius: 0.5rem; font-size: 0.95rem; font-weight: 600; cursor: pointer; border: none; 
+            transition: all 0.2s ease; text-decoration: none; box-shadow: var(--shadow-sm);
+        }
+        .btn:active { transform: translateY(2px); box-shadow: none; filter: brightness(0.95); }
+        .btn-slate { background-color: #475569; color: white; } 
+        .btn-green { background-color: var(--success); color: white; } 
+        .btn-red { background-color: var(--danger); color: white; } 
+        .btn-blue { background-color: var(--primary); color: white; } 
+        .btn-gray { background-color: #f1f5f9; color: var(--text-main); border: 1px solid var(--border); }
+        .btn-gray:hover { background-color: #e2e8f0; }
+
+        /* 編碼選擇器 */
+        .encoding-select {
+            background: #334155; color: white; border: 1px solid #475569; 
+            padding: 0.4rem; border-radius: 4px; font-size: 0.8rem;
+            margin-right: 0.5rem;
+        }
+
+        /* --- 主版面配置 --- */
+        main { flex: 1; width: 100%; max-width: 1600px; margin: 0 auto; padding: 1rem; display: flex; gap: 1.5rem; overflow: hidden; position: relative; }
+        @media (max-width: 1023px) { main { flex-direction: column; padding: 0.75rem; gap: 1rem; } }
+
+        /* --- 左側區塊 --- */
+        .left-panel { flex: 1; display: flex; flex-direction: column; gap: 1rem; overflow-y: auto; min-width: 0; }
+
+        /* --- 數據卡片 (5 欄) --- */
+        .stats-grid { 
+            display: grid; 
+            grid-template-columns: repeat(5, 1fr); 
+            gap: 0.75rem; 
+        }
+        @media (max-width: 1023px) { .stats-grid { grid-template-columns: repeat(3, 1fr); } }
+        @media (max-width: 640px) { .stats-grid { grid-template-columns: repeat(2, 1fr); } }
+
+        .card { 
+            background: var(--bg-card); padding: 0.85rem; border-radius: 0.6rem; 
+            box-shadow: var(--shadow-sm); border: 1px solid var(--border);
+            display: flex; flex-direction: column; justify-content: space-between; position: relative; overflow: hidden;
+            transition: transform 0.2s;
+            cursor: pointer;
+            min-height: 85px;
+        }
+        .card:hover { transform: translateY(-2px); box-shadow: var(--shadow-md); }
+        .card:active { transform: translateY(0); box-shadow: var(--shadow-sm); }
+        .card.active { box-shadow: inset 0 0 0 2px rgba(0,0,0,0.1), var(--shadow-md); background-color: #f8fafc; }
+
+        .card::before { content: ''; position: absolute; top: 0; left: 0; width: 100%; height: 4px; }
+
+        .card-title { 
+            font-size: 0.75rem; font-weight: 700; color: var(--text-sub); 
+            text-transform: uppercase; letter-spacing: 0.05em; z-index: 1; margin-bottom: 0.1rem; 
+            white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+        }
+        .card-value { font-size: 1.8rem; font-weight: 800; line-height: 1.1; margin-top: 0; z-index: 1; }
+        
+        .card-danger { background-color: #fff1f2; border-color: #ffe4e6; } 
+        .card-danger .card-value { color: var(--danger); }
+        .card-danger::before { background: var(--danger); }
+        .card-danger.active { border-color: var(--danger); }
+        
+        .card-green { background-color: #f0fdf4; border-color: #dcfce7; } 
+        .card-green .card-value { color: var(--success); }
+        .card-green::before { background: var(--success); }
+        .card-green.active { border-color: var(--success); }
+        
+        .card-purple { background-color: #faf5ff; border-color: #f3e8ff; } 
+        .card-purple .card-value { color: var(--purple); }
+        .card-purple::before { background: var(--purple); }
+        .card-purple.active { border-color: var(--purple); }
+        
+        .card-orange { background-color: #fff7ed; border-color: #ffedd5; } 
+        .card-orange .card-value { color: var(--warning); }
+        .card-orange::before { background: var(--warning); }
+        .card-orange.active { border-color: var(--warning); }
+
+        .card-blue { background-color: #eff6ff; border-color: #dbeafe; } 
+        .card-blue .card-value { color: var(--primary); }
+        .card-blue::before { background: var(--primary); }
+        .card-blue.active { border-color: var(--primary); }
+        
+        .sub-stat { font-size: 0.7rem; color: var(--text-sub); margin-top: 2px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+        /* --- 輸入區塊 --- */
+        .input-section { 
+            background: var(--bg-card); padding: 1.25rem; border-radius: 0.75rem; 
+            box-shadow: var(--shadow-md); border: 1px solid var(--border); 
+        }
+        .input-label { display: block; font-size: 1rem; font-weight: 700; color: var(--text-main); margin-bottom: 0.75rem; display: flex; align-items: center; gap: 0.5rem; }
+        .input-group { display: flex; gap: 0.75rem; }
+        .main-input { 
+            flex: 1; font-size: 1.5rem; padding: 0.75rem 1rem; 
+            border: 2px solid #cbd5e1; border-radius: 0.5rem; 
+            font-family: 'Courier New', monospace; font-weight: 700; color: #334155;
+            transition: border-color 0.2s, box-shadow 0.2s;
+            width: 100%;
+        }
+        .main-input:focus { outline: none; border-color: var(--primary); box-shadow: 0 0 0 4px rgba(59, 130, 246, 0.2); }
+        
+        /* --- 訊息回饋區 --- */
+        .feedback { 
+            margin-top: 1rem; min-height: 4rem; display: flex; align-items: center; padding: 0.75rem 1rem; 
+            border-radius: 0.5rem; display: none; font-size: 1.1rem; font-weight: 700; box-shadow: var(--shadow-sm);
+        }
+        .feedback.show { display: flex; animation: slideDown 0.3s ease-out; }
+        .fb-success { background-color: #f0fdf4; color: #15803d; border: 1px solid #86efac; }
+        .fb-error { background-color: #fef2f2; color: #b91c1c; border: 1px solid #fca5a5; }
+        .fb-warn { background-color: #fffbeb; color: #b45309; border: 1px solid #fde047; }
+
+        /* --- 部門表格 --- */
+        .table-container { 
+            background: var(--bg-card); border-radius: 0.75rem; border: 1px solid var(--border); 
+            overflow: hidden; flex: 1; display: flex; flex-direction: column; min-height: 300px; 
+            box-shadow: var(--shadow-sm);
+        }
+        .table-header { 
+            background-color: #f1f5f9; padding: 1rem 1.5rem; border-bottom: 1px solid var(--border); 
+            font-weight: 700; color: var(--text-main); display: flex; align-items: center; gap: 0.5rem; 
+        }
+        .table-wrapper { overflow-x: auto; flex: 1; }
+        table { width: 100%; border-collapse: collapse; }
+        th { background-color: #f8fafc; padding: 0.8rem 1rem; font-size: 0.9rem; color: var(--text-sub); font-weight: 700; text-transform: uppercase; border-bottom: 2px solid var(--border); position: sticky; top: 0; z-index: 10; text-align: left;}
+        td { padding: 0.75rem 1rem; border-bottom: 1px solid #f1f5f9; font-size: 0.95rem; font-weight: 500; }
+        th.text-center, td.text-center { text-align: center; }
+        tr:nth-child(even) { background-color: #fafafa; } 
+        tr:hover { background-color: #f1f5f9; }
+
+        /* --- 右側名單 --- */
+        .right-panel { 
+            width: 100%; background: var(--bg-card); border-radius: 0.75rem; border: 1px solid var(--border); 
+            display: flex; flex-direction: column; box-shadow: var(--shadow-md); 
+            height: auto; flex: none;
+        }
+        @media (min-width: 1024px) { .right-panel { width: 26rem; flex: none; height: auto; } }
+        @media (max-width: 1023px) { .right-panel { height: 500px; } }
+
+        .list-controls { padding: 1rem; border-bottom: 1px solid var(--border); display: flex; flex-direction: column; gap: 0.75rem; background: #f8fafc; border-top-left-radius: 0.75rem; border-top-right-radius: 0.75rem; }
+        .filter-row { display: flex; gap: 0.5rem; }
+        .search-input, .dept-select { 
+            padding: 0.6rem; background: white; border: 1px solid #cbd5e1; 
+            border-radius: 0.5rem; font-size: 0.95rem; transition: border-color 0.2s;
+        }
+        .search-input:focus, .dept-select:focus { outline: none; border-color: var(--primary); }
+        .search-input { width: 100%; } .dept-select { width: 40%; }
+        
+        .tab-group { 
+            display: flex; flex-wrap: wrap; gap: 0.5rem; 
+            padding: 0.25rem 0; 
+        }
+        .tab-btn { 
+            flex: 1 1 auto; padding: 0.65rem 0.5rem; font-size: 0.9rem; font-weight: 700; 
+            border: 2px solid #e2e8f0; background: white; cursor: pointer; border-radius: 0.5rem; 
+            color: var(--text-sub); transition: all 0.2s; white-space: nowrap; text-align: center;
+            box-shadow: var(--shadow-sm);
+        }
+        .tab-btn:hover { border-color: #cbd5e1; transform: translateY(-1px); }
+        
+        .tab-btn.active.missing { color: var(--danger); background-color: #fff1f2; border-color: var(--danger); box-shadow: var(--shadow-md); }
+        .tab-btn.active.checked { color: var(--success); background-color: #f0fdf4; border-color: var(--success); box-shadow: var(--shadow-md); }
+        .tab-btn.active.notInFactory { color: var(--purple); background-color: #faf5ff; border-color: var(--purple); box-shadow: var(--shadow-md); }
+        .tab-btn.active.guest { color: var(--warning); background-color: #fff7ed; border-color: var(--warning); box-shadow: var(--shadow-md); }
+        .tab-btn.active.all { color: var(--primary); background-color: #eff6ff; border-color: var(--primary); box-shadow: var(--shadow-md); }
+        
+        .list-header-label { font-size: 0.85rem; color: var(--text-sub); font-weight: 700; margin-top: 0.25rem; margin-left: 0.25rem; }
+
+        .list-content { flex: 1; overflow-y: auto; padding: 0.75rem; background-color: #ffffff; border-bottom-left-radius: 0.75rem; border-bottom-right-radius: 0.75rem; }
+        
+        /* 名單項目樣式 */
+        .list-item { 
+            padding: 1rem; border: 1px solid var(--border); border-radius: 0.5rem; 
+            margin-bottom: 0.75rem; display: flex; justify-content: space-between; align-items: center; 
+            background: white; transition: transform 0.1s, box-shadow 0.1s; 
+            position: relative; overflow: hidden;
+        }
+        .list-item:hover { transform: translateY(-1px); box-shadow: 0 4px 6px rgba(0,0,0,0.05); }
+        
+        .list-item.guest { 
+            background-color: #fff7ed; 
+            border-color: #fed7aa; 
+            border-left: 6px solid var(--warning); 
+        }
+
+        .list-item.notInFactory { 
+            background-color: #f5f3ff !important; 
+            border-color: #ddd6fe !important; 
+            border-left: 6px solid var(--purple) !important; 
+        }
+        .list-item.checked { 
+            background-color: #f0fdf4 !important; 
+            border-color: #bbf7d0 !important; 
+            border-left: 6px solid var(--success) !important; 
+        }
+
+        .person-info { display: flex; gap: 1rem; align-items: center; flex: 1; min-width: 0; }
+        .checkbox { width: 1.5rem; height: 1.5rem; cursor: pointer; border-radius: 4px; accent-color: var(--primary); }
+        
+        .name { font-weight: 700; color: var(--text-main); font-size: 1.1rem; }
+        .dept-badge { font-size: 0.8rem; background: #f1f5f9; padding: 2px 8px; border-radius: 4px; color: var(--text-sub); font-weight: 600; border: 1px solid #cbd5e1; }
+        .id-row { font-size: 0.85rem; color: #64748b; margin-top: 4px; font-family: monospace; display: flex; align-items: center; gap: 8px;}
+        
+        .time-text { font-size: 0.85rem; color: var(--success); font-family: monospace; font-weight: 700; display: flex; align-items: center; gap: 4px; background: #dcfce7; padding: 2px 6px; border-radius: 4px; }
+        
+        .status-badge { font-size: 0.8rem; padding: 4px 10px; border-radius: 99px; font-weight: bold; display: inline-flex; align-items: center; gap: 4px; box-shadow: 0 1px 2px rgba(0,0,0,0.1); }
+        .badge-purple { background: var(--purple); color: white; }
+        .guest-badge { background: var(--warning); color: white; margin-left: 4px; padding: 2px 8px; border-radius: 99px; font-size: 0.75rem; font-weight: bold; }
+
+        /* 圖示按鈕 */
+        .icon-btn { 
+            background: white; border: 1px solid #cbd5e1; border-radius: 0.5rem; 
+            padding: 0.6rem; cursor: pointer; color: #94a3b8; transition: all 0.2s; 
+            display: flex; align-items: center; justify-content: center;
+        }
+        .icon-btn:hover { background: #f8fafc; color: var(--text-main); border-color: #94a3b8; }
+        .icon-btn.active { background: var(--purple); color: white; border-color: var(--purple); box-shadow: 0 4px 6px rgba(139, 92, 246, 0.3); }
+
+        /* 動畫 */
+        @keyframes pulse { 0% { transform: scale(1); } 50% { transform: scale(1.1); } 100% { transform: scale(1); } }
+        @keyframes slideDown { from { opacity: 0; transform: translateY(-10px); } to { opacity: 1; transform: translateY(0); } }
+        
+        .text-green { color: var(--success); }
+    </style>
+</head>
+<body>
+
+<header>
+    <div class="header-content">
+        <div class="title-group">
+            <svg class="title-icon" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="8" x2="12" y2="12"></line><line x1="12" y1="16" x2="12.01" y2="16"></line></svg>
+            <div>
+                <div class="app-title">龍科廠緊急疏散點名系統</div>
+                <div class="app-subtitle">離線版 V4.3</div>
+            </div>
+        </div>
+        <div class="controls">
+            <div id="clock">00:00:00</div>
+            
+            <!-- 新增編碼選擇，解決亂碼問題 -->
+            <div style="display:flex; align-items:center;">
+                <select id="importEncoding" class="encoding-select" title="如果匯入出現亂碼，請切換此選項">
+                    <option value="Big5" selected>匯入: Big5 (Excel預設)</option>
+                    <option value="UTF-8">匯入: UTF-8 (通用)</option>
+                </select>
+                <label class="btn btn-slate">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="17 8 12 3 7 8"></polyline><line x1="12" y1="3" x2="12" y2="15"></line></svg> 
+                    <span>匯入名單</span>
+                    <input type="file" id="fileInput" accept=".csv" style="display: none;">
+                </label>
+            </div>
+            
+            <button type="button" onclick="exportCSV()" class="btn btn-green"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg> <span>匯出名單</span></button>
+            <button type="button" onclick="resetSystem()" class="btn btn-red"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path><line x1="10" y1="11" x2="10" y2="17"></line><line x1="14" y1="11" x2="14" y2="17"></line></svg> 重置</button>
+        </div>
+    </div>
+</header>
+
+<main>
+    <div class="left-panel">
+        <!-- Dashboard -->
+        <div class="stats-grid">
+            <div class="card card-danger active" onclick="setTab('missing')" title="點擊檢視未到名單">
+                <div class="card-title">應到名單</div>
+                <div class="card-value val" id="stat-real-missing">0</div>
+            </div>
+            <div class="card card-green" onclick="setTab('checked')" title="點擊檢視已到名單">
+                <div class="card-title">已到名單</div>
+                <div class="card-value val" id="stat-checked">0</div>
+            </div>
+            <div class="card card-purple" onclick="setTab('notInFactory')" title="點擊檢視未入廠人員">
+                <div class="card-title">本日未入廠</div>
+                <div class="card-value val" id="stat-not-in">0</div>
+            </div>
+            <div class="card card-orange" onclick="setTab('guest')" title="點擊檢視未建檔人員">
+                <div class="card-title">跨廠區/未建檔</div>
+                <div class="card-value val" id="stat-guest">0</div>
+            </div>
+            <div class="card card-blue" onclick="setTab('all')" title="點擊檢視完整名單">
+                <div class="card-title">總人數(含常駐廠商)</div>
+                <div class="card-value val" id="stat-total">0</div>
+                <div class="sub-stat" id="stat-total-detail"></div>
+            </div>
+        </div>
+
+        <div class="input-section">
+            <label class="input-label">刷卡或輸入工號 (Enter 確認)</label>
+            <div class="input-group">
+                <input type="text" id="mainInput" class="main-input" placeholder="請掃描或輸入..." autocomplete="off">
+                <button type="button" onclick="handleManualInput()" class="btn btn-blue" style="font-size: 1.1rem; padding: 0 2rem;">確認</button>
+                <button type="button" onclick="clearInput()" class="btn btn-gray" style="font-size: 1.1rem; padding: 0 1.5rem;">清除</button>
+            </div>
+            <div id="feedbackBox" class="feedback"></div>
+        </div>
+
+        <div class="table-container">
+            <div class="table-header">
+                <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="2" width="16" height="20" rx="2" ry="2"></rect><line x1="12" y1="18" x2="12" y2="18"></line><line x1="8" y1="6" x2="16" y2="6"></line><line x1="8" y1="10" x2="16" y2="10"></line><line x1="8" y1="14" x2="16" y2="14"></line></svg>
+                部門狀況
+            </div>
+            <div class="table-wrapper">
+                <table id="deptTable">
+                    <thead><tr><th>部門</th><th class="text-center">應到</th><th class="text-center">已到</th><th class="text-center">未到</th><th>集結進度</th></tr></thead>
+                    <tbody><!-- JS 產生內容 --></tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <div class="right-panel">
+        <div class="list-controls">
+            <div class="filter-row">
+                <select id="deptFilter" class="dept-select"><option value="All">全部</option></select>
+                <input type="text" id="searchFilter" class="search-input" placeholder="搜尋姓名/工號...">
+            </div>
+            <div class="tab-group">
+                <button type="button" class="tab-btn active missing" id="tabMissing" onclick="setTab('missing')">應到名單</button>
+                <button type="button" class="tab-btn" id="tabChecked" onclick="setTab('checked')">已到名單</button>
+                <button type="button" class="tab-btn" id="tabNotIn" onclick="setTab('notInFactory')">本日未入廠</button>
+                <button type="button" class="tab-btn" id="tabGuest" onclick="setTab('guest')">跨廠區/未建檔</button>
+                <button type="button" class="tab-btn" id="tabAll" onclick="setTab('all')">總人數(含常駐廠商)</button>
+            </div>
+            <div id="currentListLabel" class="list-header-label">目前顯示：應到名單</div>
+        </div>
+        <div class="list-content" id="personList">
+            <!-- JS 產生內容 -->
+        </div>
+    </div>
+</main>
+
+<script>
+    // --- 完整資料 (已清空，僅留範例) ---
+    // 下載後請直接匯入您的 CSV 檔案
+    const INITIAL_DATA = [
+        {cardId: "00000000", name: "系統範例", empId: "EX001", dept: "範例部門", location:"BML-龍科廠" }
+    ];
+
+    let state = {
+        employees: [],
+        checkedInSet: new Set(),
+        checkInTimes: {},
+        specialStatus: {}, // 'notInFactory'
+        currentTab: 'missing', // or 'checked', 'notInFactory', 'guest', 'all'
+        filterDept: 'All',
+        filterText: ''
+    };
+
+    // --- Audio Context ---
+    let audioCtx = null;
+    function initAudio() {
+        if (!audioCtx) {
+            audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        }
+    }
+    
+    function playSound(type) {
+        if (!audioCtx) initAudio();
+        if (audioCtx.state === 'suspended') audioCtx.resume();
+
+        const oscillator = audioCtx.createOscillator();
+        const gainNode = audioCtx.createGain();
+        oscillator.connect(gainNode);
+        gainNode.connect(audioCtx.destination);
+
+        const now = audioCtx.currentTime;
+
+        if (type === 'success') {
+            // 清脆高音 (Success) - Ding
+            oscillator.type = 'sine';
+            oscillator.frequency.setValueAtTime(880, now); // A5
+            oscillator.frequency.exponentialRampToValueAtTime(1760, now + 0.1);
+            gainNode.gain.setValueAtTime(0.5, now);
+            gainNode.gain.exponentialRampToValueAtTime(0.01, now + 0.3);
+            oscillator.start(now);
+            oscillator.stop(now + 0.3);
+        } else if (type === 'warn') {
+            // 雙短音 (Warning/Duplicate) - Beep Beep
+            oscillator.type = 'square';
+            oscillator.frequency.setValueAtTime(440, now);
+            
+            // First beep
+            gainNode.gain.setValueAtTime(0.2, now);
+            gainNode.gain.linearRampToValueAtTime(0.2, now + 0.1);
+            gainNode.gain.setValueAtTime(0, now + 0.1);
+            
+            // Second beep
+            gainNode.gain.setValueAtTime(0.2, now + 0.2);
+            gainNode.gain.linearRampToValueAtTime(0.2, now + 0.3);
+            gainNode.gain.setValueAtTime(0, now + 0.3);
+
+            oscillator.start(now);
+            oscillator.stop(now + 0.4);
+        } else if (type === 'error') {
+            // 低沉長音 (Error/Removal) - Buzz
+            oscillator.type = 'sawtooth';
+            oscillator.frequency.setValueAtTime(150, now);
+            oscillator.frequency.linearRampToValueAtTime(100, now + 0.4);
+            gainNode.gain.setValueAtTime(0.5, now);
+            gainNode.gain.linearRampToValueAtTime(0.01, now + 0.4);
+            oscillator.start(now);
+            oscillator.stop(now + 0.4);
+        }
+    }
+
+    // --- Init & Storage ---
+    function init() {
+        // Use strict key names for storage
+        const savedEmp = localStorage.getItem('es_employees_v2');
+        const savedCheck = localStorage.getItem('es_checkedIn_v2');
+        const savedTimes = localStorage.getItem('es_times_v2');
+        const savedSpecial = localStorage.getItem('es_special_v2');
+
+        if (savedEmp) {
+            state.employees = JSON.parse(savedEmp);
+        } else {
+            state.employees = INITIAL_DATA;
+            saveData('employees');
+        }
+
+        if (savedCheck) state.checkedInSet = new Set(JSON.parse(savedCheck));
+        if (savedTimes) state.checkInTimes = JSON.parse(savedTimes);
+        if (savedSpecial) state.specialStatus = JSON.parse(savedSpecial);
+
+        updateDeptDropdown();
+        
+        // Default to missing tab on load
+        setFilter('missing');
+        
+        setInterval(() => {
+            const now = new Date();
+            document.getElementById('clock').textContent = now.toLocaleTimeString('zh-TW', { hour12: false });
+        }, 1000);
+
+        // Click to init audio
+        document.body.addEventListener('click', () => { initAudio(); }, { once: true });
+
+        document.addEventListener('click', (e) => {
+            const tag = e.target.tagName;
+            // Prevent focusing input if user is selecting encoding or clicking buttons
+            if (tag !== 'INPUT' && tag !== 'SELECT' && tag !== 'BUTTON' && tag !== 'TEXTAREA' && tag !== 'LABEL') {
+                document.getElementById('mainInput').focus();
+            }
+        });
+        document.getElementById('mainInput').focus();
+        
+        window.resetSystem = resetSystem;
+    }
+
+    function saveData(key) {
+        if (key === 'employees' || !key) localStorage.setItem('es_employees_v2', JSON.stringify(state.employees));
+        if (key === 'status' || !key) {
+            localStorage.setItem('es_checkedIn_v2', JSON.stringify(Array.from(state.checkedInSet)));
+            localStorage.setItem('es_times_v2', JSON.stringify(state.checkInTimes));
+            localStorage.setItem('es_special_v2', JSON.stringify(state.specialStatus));
+        }
+    }
+
+    // --- Logic ---
+    function processInput(val) {
+        if (!val) return;
+        
+        // Init audio on first input if not started
+        initAudio();
+
+        const code = val.trim().toUpperCase();
+        const emp = state.employees.find(e => 
+            String(e.cardId).trim().toUpperCase() === code || 
+            String(e.empId).trim().toUpperCase() === code
+        );
+
+        if (emp) {
+            if (state.checkedInSet.has(emp.cardId)) {
+                playSound('warn');
+                showFeedback('duplicate', `${emp.name} 已經報到過了！`);
+            } else {
+                state.checkedInSet.add(emp.cardId);
+                state.checkInTimes[emp.cardId] = new Date().toLocaleTimeString('zh-TW', { hour12: false });
+                delete state.specialStatus[emp.cardId]; // Clear special status if checked in
+                saveData('status');
+                playSound('success');
+                showFeedback('success', `${emp.name} (${emp.dept}) 報到成功！`);
+                renderAll();
+            }
+        } else {
+            const guestCode = code;
+            const newGuest = {
+                cardId: guestCode,
+                name: "未建檔人員",
+                empId: guestCode,
+                dept: "跨廠區/未建檔",
+                location: "--"
+            };
+            state.employees.push(newGuest);
+            state.checkedInSet.add(guestCode);
+            state.checkInTimes[guestCode] = new Date().toLocaleTimeString('zh-TW', { hour12: false });
+            
+            saveData('employees'); 
+            saveData('status');     
+            
+            updateDeptDropdown();
+            playSound('success'); // Warning sound for guest but success action? Maybe specific guest sound? stick to success for now.
+            showFeedback('success', `未建檔人員 (${guestCode}) 報到成功！`);
+            renderAll();
+        }
+        document.getElementById('mainInput').value = '';
+    }
+
+    function toggleCheckIn(cardId) {
+        initAudio();
+        const emp = state.employees.find(e => e.cardId === cardId);
+        if (!emp) return;
+
+        if (state.checkedInSet.has(cardId)) {
+            state.checkedInSet.delete(cardId);
+            delete state.checkInTimes[cardId];
+            playSound('error'); // Uncheck sound
+            showFeedback('error', `${emp.name} 已標記為未到`);
+        } else {
+            state.checkedInSet.add(cardId);
+            state.checkInTimes[cardId] = new Date().toLocaleTimeString('zh-TW', { hour12: false });
+            delete state.specialStatus[cardId];
+            playSound('success');
+            showFeedback('success', `${emp.name} 已手動簽到`);
+        }
+        saveData('status');
+        renderAll();
+    }
+
+    function toggleSpecial(cardId) {
+        const emp = state.employees.find(e => e.cardId === cardId);
+        if (!emp) return;
+
+        if (state.checkedInSet.has(cardId)) {
+            showFeedback('error', '該員已簽到，請先取消簽到');
+            return;
+        }
+
+        if (state.specialStatus[cardId] === 'notInFactory') {
+            delete state.specialStatus[cardId];
+        } else {
+            state.specialStatus[cardId] = 'notInFactory';
+        }
+        saveData('status');
+        renderAll();
+    }
+
+    function resetSystem() {
+        if (confirm('確定要【重置】所有簽到與未入廠狀態嗎？\n\n這將清除：\n1. 已到名單勾選\n2. 未入廠標記\n3. 臨時新增的「跨廠區/未建檔」人員\n\n所有人員將變回「未到」狀態。')) {
+            state.checkedInSet = new Set();
+            state.checkInTimes = {};
+            state.specialStatus = {};
+            
+            // Filter out guests to truly reset list
+            state.employees = state.employees.filter(e => e.dept !== '跨廠區/未建檔');
+
+            saveData('status'); 
+            saveData('employees'); 
+            
+            showFeedback('success', '系統已重置：所有人員回歸「未到」狀態');
+            document.getElementById('mainInput').value = '';
+            document.getElementById('mainInput').focus();
+            
+            updateDeptDropdown(); 
+            setFilter('missing');
+            
+            renderAll();
+        }
+    }
+
+    // --- Filter Logic ---
+    function setFilter(mode) {
+        state.currentTab = mode;
+        
+        // Update Card Active States
+        document.querySelectorAll('.card').forEach(c => c.classList.remove('active'));
+        if(mode === 'missing') document.querySelector('.card-danger').classList.add('active');
+        if(mode === 'checked') document.querySelector('.card-green').classList.add('active');
+        if(mode === 'notInFactory') document.querySelector('.card-purple').classList.add('active');
+        if(mode === 'guest') document.querySelector('.card-orange').classList.add('active');
+        if(mode === 'all') document.querySelector('.card-blue').classList.add('active');
+
+        // Update Tabs
+        document.querySelectorAll('.tab-btn').forEach(btn => btn.classList.remove('active'));
+        if(mode === 'missing') document.getElementById('tabMissing').classList.add('active');
+        if(mode === 'checked') document.getElementById('tabChecked').classList.add('active');
+        if(mode === 'notInFactory') document.getElementById('tabNotIn').classList.add('active');
+        if(mode === 'guest') document.getElementById('tabGuest').classList.add('active');
+        if(mode === 'all') document.getElementById('tabAll').classList.add('active');
+        
+        // Update Label
+        const labels = {
+            'missing': '應到名單 (未簽到且未請假)',
+            'checked': '已到名單',
+            'notInFactory': '本日未入廠名單',
+            'guest': '跨廠區/未建檔名單',
+            'all': '完整人員名單'
+        };
+        document.getElementById('currentListLabel').textContent = `目前顯示：${labels[mode]}`;
+
+        renderList();
+    }
+    window.setTab = setFilter;
+
+    // --- UI Rendering ---
+    function showFeedback(type, msg) {
+        const box = document.getElementById('feedbackBox');
+        box.className = 'feedback show ' + (type === 'success' ? 'fb-success' : type === 'duplicate' ? 'fb-warn' : 'fb-error');
+        let icon = '';
+        if (type === 'success') icon = '<svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="20 6 9 17 4 12"></polyline></svg>';
+        else if (type === 'duplicate') icon = '<svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="8" x2="12" y2="12"></line><line x1="12" y1="16" x2="12.01" y2="16"></line></svg>';
+        else icon = '<svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"></circle><line x1="15" y1="9" x2="9" y2="15"></line><line x1="9" y1="9" x2="15" y2="15"></line></svg>';
+        box.innerHTML = `<div style="display:flex; gap:8px; align-items:center">${icon} <span style="font-weight:bold">${msg}</span></div>`;
+    }
+
+    function renderAll() {
+        renderStats();
+        renderTable();
+        renderList();
+    }
+
+    function renderStats() {
+        const total = state.employees.length;
+        const checked = state.checkedInSet.size;
+        
+        let notInCount = 0;
+        Object.values(state.specialStatus).forEach(v => { if(v === 'notInFactory') notInCount++; });
+        
+        let guestCount = 0;
+        state.employees.forEach(e => {
+            if (e.dept === '跨廠區/未建檔' && state.checkedInSet.has(e.cardId)) {
+                guestCount++;
+            }
+        });
+
+        const realMissing = total - checked - notInCount;
+
+        document.getElementById('stat-real-missing').textContent = realMissing;
+        document.getElementById('stat-checked').textContent = checked;
+        document.getElementById('stat-not-in').textContent = notInCount;
+        document.getElementById('stat-guest').textContent = guestCount;
+        document.getElementById('stat-total').textContent = total;
+        
+        const statTotalDetail = document.getElementById('stat-total-detail');
+        if(statTotalDetail) {
+             const totalGuestsInDB = state.employees.filter(e => e.dept === '跨廠區/未建檔').length;
+             statTotalDetail.textContent = totalGuestsInDB > 0 ? `(含 ${totalGuestsInDB} 位未建檔)` : '';
+        }
+    }
+
+    function renderTable() {
+        const depts = {};
+        state.employees.forEach(e => {
+            if (!depts[e.dept]) depts[e.dept] = { total: 0, checked: 0, missing: 0 };
+            depts[e.dept].total++;
+            if (state.checkedInSet.has(e.cardId)) depts[e.dept].checked++;
+            else depts[e.dept].missing++;
+        });
+
+        const tbody = document.querySelector('#deptTable tbody');
+        tbody.innerHTML = '';
+
+        Object.entries(depts)
+            .sort(([,a], [,b]) => b.missing - a.missing)
+            .forEach(([name, d]) => {
+                const percent = Math.round((d.checked / d.total) * 100);
+                const color = percent === 100 ? '#22c55e' : percent > 50 ? '#eab308' : '#ef4444';
+                
+                const tr = document.createElement('tr');
+                tr.innerHTML = `
+                    <td style="font-weight:bold">${name}</td>
+                    <td class="text-center">${d.total}</td>
+                    <td class="text-center text-green" style="font-weight:bold">${d.checked}</td>
+                    <td class="text-center">
+                        ${d.missing > 0 ? `<span style="background:#fee2e2; color:#b91c1c; padding:2px 6px; border-radius:4px; font-weight:bold; font-size:0.8rem">${d.missing}</span>` : '<span style="color:#cbd5e1">-</span>'}
+                    </td>
+                    <td style="width:25%">
+                        <div style="background:#e5e7eb; height:6px; border-radius:99px; overflow:hidden">
+                            <div style="width:${percent}%; background:${color}; height:100%"></div>
+                        </div>
+                    </td>
+                `;
+                tbody.appendChild(tr);
+            });
+    }
+
+    function renderList() {
+        const container = document.getElementById('personList');
+        container.innerHTML = '';
+
+        const list = state.employees.filter(e => {
+            const isChecked = state.checkedInSet.has(e.cardId);
+            const statusMatch = state.currentTab === 'checked' ? isChecked : !isChecked;
+            const deptMatch = state.filterDept === 'All' || e.dept === state.filterDept;
+            const txt = state.filterText.toLowerCase();
+            const textMatch = !txt || e.name.toLowerCase().includes(txt) || e.cardId.includes(txt) || (e.empId && e.empId.toLowerCase().includes(txt));
+            
+            let show = false;
+            switch(state.currentTab) {
+                case 'missing': 
+                    show = !isChecked && state.specialStatus[e.cardId] !== 'notInFactory'; 
+                    break;
+                case 'checked': 
+                    show = isChecked; 
+                    break;
+                case 'notInFactory': 
+                    show = state.specialStatus[e.cardId] === 'notInFactory'; 
+                    break;
+                case 'guest': 
+                    show = e.dept === '跨廠區/未建檔'; 
+                    break;
+                case 'all': 
+                    show = true; 
+                    break;
+            }
+
+            return show && deptMatch && textMatch;
+        });
+
+        if (list.length === 0) {
+            container.innerHTML = '<div style="text-align:center; color:#9ca3af; padding:2rem; font-size:0.9rem">無符合資料</div>';
+            return;
+        }
+
+        list.forEach(e => {
+            const isChecked = state.checkedInSet.has(e.cardId);
+            const isSpecial = state.specialStatus[e.cardId] === 'notInFactory';
+            const isGuest = e.dept === '跨廠區/未建檔';
+            
+            const div = document.createElement('div');
+            // CSS logic: Checked (Green) > NotIn (Purple) > Guest (Orange) > Default (White)
+            let rowClass = '';
+            if (isChecked) rowClass = 'checked';
+            else if (isSpecial) rowClass = 'notInFactory';
+            else if (isGuest) rowClass = 'guest';
+
+            div.className = `list-item ${rowClass}`;
+            
+            let statusBadge = '';
+            if (!isChecked && isSpecial) {
+                statusBadge = `<span class="status-badge badge-purple"><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path><circle cx="8.5" cy="7" r="4"></circle><line x1="23" y1="11" x2="17" y2="11"></line></svg> 未入廠</span>`;
+            }
+            if (isGuest) {
+                 statusBadge += `<span class="guest-badge" style="margin-left:4px;">未建檔</span>`;
+            }
+
+            let timeDisplay = '';
+            if (isChecked && state.checkInTimes[e.cardId]) {
+                timeDisplay = `<div class="time-text"><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 16 14"></polyline></svg> ${state.checkInTimes[e.cardId]}</div>`;
+            }
+
+            let actionBtn = '';
+            if (state.currentTab === 'checked' || isChecked) {
+                 // Even if in "All" tab, if checked, show green icon
+                actionBtn = '<div class="status-icon"><svg width="20" height="20" class="text-green" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"></path><polyline points="22 4 12 14.01 9 11.01"></polyline></svg></div>';
+            } else {
+                actionBtn = `<button class="icon-btn ${isSpecial ? 'active' : ''}" onclick="toggleSpecial('${e.cardId}')" title="標記未入廠"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path><circle cx="8.5" cy="7" r="4"></circle><line x1="23" y1="11" x2="17" y2="11"></line></svg></button>`;
+            }
+
+            div.innerHTML = `
+                <div class="person-info">
+                    <input type="checkbox" class="checkbox" ${isChecked ? 'checked' : ''} onclick="toggleCheckIn('${e.cardId}')">
+                    <div style="min-width:0">
+                        <div class="name-row">
+                            <span class="name">${e.name}</span>
+                            <span class="dept-badge">${e.dept}</span>
+                            ${statusBadge}
+                        </div>
+                        <div class="id-row">工號: ${e.empId} | 卡號: ${e.cardId}</div>
+                        ${timeDisplay}
+                    </div>
+                </div>
+                ${actionBtn}
+            `;
+            container.appendChild(div);
+        });
+    }
+
+    function updateDeptDropdown() {
+        const select = document.getElementById('deptFilter');
+        select.innerHTML = '<option value="All">全部</option>';
+        const depts = [...new Set(state.employees.map(e => e.dept))].sort();
+        depts.forEach(d => {
+            const opt = document.createElement('option');
+            opt.value = d;
+            opt.textContent = d;
+            select.appendChild(opt);
+        });
+    }
+
+    // --- CSV Handlers ---
+    document.getElementById('fileInput').addEventListener('change', function(e) {
+        if (!confirm("匯入新名單將會【清除目前所有點名紀錄】並重置系統。\n\n確定要繼續嗎？")) {
+            this.value = '';
+            return;
+        }
+
+        const file = e.target.files[0];
+        if (!file) return;
+
+        // 取得使用者選擇的編碼
+        const encoding = document.getElementById('importEncoding').value;
+        const reader = new FileReader();
+
+        reader.onload = (evt) => {
+            const rows = evt.target.result.split('\n');
+            const newEmps = [];
+            // 跳過第一行 header
+            for (let i=1; i<rows.length; i++) {
+                // 處理 CSV 格式，移除可能的引號與空白
+                const rowText = rows[i].trim();
+                if(!rowText) continue;
+                
+                const cols = rowText.split(',').map(c => c.trim().replace(/^"|"$/g, ''));
+                if (cols.length < 4) continue;
+                
+                newEmps.push({
+                    cardId: cols[0], name: cols[1], empId: cols[2], dept: cols[3], location: cols[4] || ''
+                });
+            }
+            if (newEmps.length > 0) {
+                // === 關鍵邏輯：完全覆蓋舊資料 ===
+                state.employees = newEmps;
+                state.checkedInSet = new Set();
+                state.checkInTimes = {};
+                state.specialStatus = {};
+                
+                // 確保 LocalStorage 也被覆蓋
+                saveData();
+                
+                updateDeptDropdown();
+                setFilter('missing'); 
+                renderAll();
+                showFeedback('success', `成功匯入 ${newEmps.length} 筆資料`);
+            } else {
+                 showFeedback('error', '匯入失敗：格式錯誤或無資料，請檢查編碼設定');
+            }
+        };
+
+        // 解決亂碼的關鍵：指定編碼讀取
+        reader.readAsText(file, encoding);
+    });
+
+    window.exportCSV = function() {
+        const headers = ["刷卡卡號", "員工姓名", "員工編號", "部門代號", "派駐地", "點名狀態", "備註"];
+        const rows = state.employees.map(e => {
+            let status = "未到";
+            let remark = "--";
+            if (state.checkedInSet.has(e.cardId)) {
+                status = "已到";
+                remark = state.checkInTimes[e.cardId];
+            } else if (state.specialStatus[e.cardId] === 'notInFactory') {
+                status = "本日未入廠";
+            }
+            return [e.cardId, e.name, e.empId, e.dept, e.location, status, remark].join(",");
+        });
+        
+        // 加入 BOM (\uFEFF) 讓 Excel 識別為 UTF-8
+        const content = "\uFEFF" + [headers.join(","), ...rows].join("\n");
+        const blob = new Blob([content], { type: "text/csv;charset=utf-8;" });
+        const link = document.createElement("a");
+        link.href = URL.createObjectURL(blob);
+        
+        // 檔名加入時間戳記 YYYYMMDD_HHmm
+        const now = new Date();
+        const timestamp = now.getFullYear() +
+            String(now.getMonth()+1).padStart(2, '0') +
+            String(now.getDate()).padStart(2, '0') + "_" +
+            String(now.getHours()).padStart(2, '0') +
+            String(now.getMinutes()).padStart(2, '0');
+            
+        link.download = `緊急疏散點名表_${timestamp}.csv`;
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+    };
+
+    document.getElementById('mainInput').addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') processInput(e.target.value);
+    });
+    window.handleManualInput = () => processInput(document.getElementById('mainInput').value);
+    
+    window.clearInput = function() {
+        const input = document.getElementById('mainInput');
+        input.value = '';
+        input.focus();
+    };
+    
+    document.getElementById('searchFilter').addEventListener('input', (e) => {
+        state.filterText = e.target.value;
+        renderList();
+    });
+    document.getElementById('deptFilter').addEventListener('change', (e) => {
+        state.filterDept = e.target.value;
+        renderList();
+    });
+
+    window.setTab = setFilter;
+
+    // Start
+    init();
+
+</script>
+</body>
+</html>
